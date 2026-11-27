@@ -1,0 +1,161 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCartItem(data, productId) {
+      return data.keys().hasAll(['productId', 'quantity', 'updatedAt']) &&
+        data.keys().hasOnly(['productId', 'quantity', 'updatedAt']) &&
+        data.productId is string &&
+        data.productId == productId &&
+        data.quantity is int &&
+        data.quantity >= 1 &&
+        data.quantity <= 25 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidShippingAddress(addr) {
+      return addr is map &&
+        addr.keys().hasAll([
+          'fullName',
+          'email',
+          'phone',
+          'addressLine',
+          'city',
+          'state',
+          'postalCode'
+        ]) &&
+        addr.keys().hasOnly([
+          'fullName',
+          'email',
+          'phone',
+          'addressLine',
+          'city',
+          'state',
+          'postalCode'
+        ]) &&
+        addr.fullName is string && addr.fullName.size() >= 1 && addr.fullName.size() <= 120 &&
+        addr.email is string && addr.email.size() >= 3 && addr.email.size() <= 160 &&
+        addr.phone is string && addr.phone.size() >= 6 && addr.phone.size() <= 30 &&
+        addr.addressLine is string && addr.addressLine.size() >= 1 && addr.addressLine.size() <= 240 &&
+        addr.city is string && addr.city.size() >= 1 && addr.city.size() <= 100 &&
+        addr.state is string && addr.state.size() >= 1 && addr.state.size() <= 100 &&
+        addr.postalCode is string && addr.postalCode.size() >= 4 && addr.postalCode.size() <= 12;
+    }
+
+    function isValidOrder(data, userId, orderId) {
+      return data.keys().hasAll([
+          'orderId',
+          'userId',
+          'stripeSessionId',
+          'createdAt',
+          'customerName',
+          'customerEmail',
+          'shippingAddress',
+          'items',
+          'subtotalInr',
+          'shippingInr',
+          'totalInr',
+          'paymentMethod',
+          'paymentStatus',
+          'status'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId',
+          'userId',
+          'stripeSessionId',
+          'createdAt',
+          'customerName',
+          'customerEmail',
+          'shippingAddress',
+          'items',
+          'subtotalInr',
+          'shippingInr',
+          'totalInr',
+          'paymentMethod',
+          'paymentStatus',
+          'status'
+        ]) &&
+        data.orderId is string && data.orderId.size() >= 4 && data.orderId.size() <= 40 &&
+        data.userId is string && data.userId == userId &&
+        data.stripeSessionId is string && data.stripeSessionId == orderId &&
+        data.createdAt == request.time &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 160 &&
+        isValidShippingAddress(data.shippingAddress) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 25 &&
+        data.items[0] is map &&
+        data.subtotalInr is number && data.subtotalInr >= 0 &&
+        data.shippingInr is number && data.shippingInr >= 0 &&
+        data.totalInr is number && data.totalInr > 0 &&
+        data.paymentMethod == 'stripe-checkout' &&
+        data.paymentStatus == 'paid' &&
+        data.status is string && data.status.size() >= 1 && data.status.size() <= 80;
+    }
+
+    // Publicly readable product catalog; writes blocked from all clients (seeded/managed server-side)
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create, update, delete: if false;
+    }
+
+    // User-scoped cart and immutable verified orders
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /cart/{productId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(productId);
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(productId) &&
+          isValidCartItem(incoming(), productId);
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(productId) &&
+          isValidCartItem(incoming(), productId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']) &&
+          incoming().productId == existing().productId;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(productId);
+      }
+
+      match /orders/{orderId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(orderId) &&
+          isValidOrder(incoming(), userId, orderId);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

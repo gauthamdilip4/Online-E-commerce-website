@@ -1,10 +1,10 @@
 import { Menu, ShoppingBag, User, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { UserSession } from '../types/ecommerce';
+import { AuthUser } from '../types/ecommerce';
 
 interface NavbarProps {
-  user: UserSession | null;
+  user: AuthUser | null;
   cartCount: number;
   onOpenAuth: () => void;
   onOpenCart: () => void;
@@ -86,12 +86,12 @@ export function Navbar({
             onClick={onOpenAuth}
             className="inline-flex items-center gap-2 px-3 py-2 text-xs sm:text-sm font-medium text-stone-700 hover:text-[#111113] hover:bg-stone-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#254E4B]"
             aria-label={
-              user ? `Account settings for ${user.name}` : 'Sign in or switch account'
+              user ? `Account settings for ${user.name}` : 'Sign in or create account'
             }
           >
             <User className="w-4 h-4 text-stone-500 shrink-0" aria-hidden="true" />
             <span className="truncate max-w-[120px] sm:max-w-[160px]">
-              {firstName ? `${firstName}` : 'Guest · Sign in'}
+              {firstName ? firstName : 'Guest · Sign in'}
             </span>
           </button>
 

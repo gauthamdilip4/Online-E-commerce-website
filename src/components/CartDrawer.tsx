@@ -3,13 +3,14 @@ import { useEffect } from 'react';
 import {
   formatINR,
   FREE_SHIPPING_THRESHOLD_INR,
-} from '../data/products';
+} from '../data/productImages';
 import { HydratedCartItem } from '../hooks/useCart';
 import { ResilientImage } from './ResilientImage';
 
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  isAuthenticated: boolean;
   items: HydratedCartItem[];
   itemCount: number;
   subtotalInr: number;
@@ -23,6 +24,7 @@ interface CartDrawerProps {
 export function CartDrawer({
   isOpen,
   onClose,
+  isAuthenticated,
   items,
   itemCount,
   subtotalInr,
@@ -232,7 +234,9 @@ export function CartDrawer({
               onClick={onProceedToCheckout}
               className="w-full py-3 px-4 text-sm font-medium text-white bg-[#111113] hover:bg-[#254E4B] rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#254E4B]"
             >
-              Proceed to Checkout
+              {isAuthenticated
+                ? 'Proceed to Checkout'
+                : 'Sign In to Checkout'}
             </button>
           </div>
         )}

@@ -17,6 +17,7 @@ export interface CatalogItem {
   fullDescription: string;
   origin: string;
   availability: string;
+  imageKey: string;
   imageAlt: string;
   specs: ProductSpec[];
   featuredRank: number;
@@ -31,11 +32,11 @@ export interface CartItem {
   quantity: number;
 }
 
-export interface UserSession {
-  id: string;
+export interface AuthUser {
+  uid: string;
   name: string;
   email: string;
-  signedInAt: string;
+  photoURL: string | null;
 }
 
 export interface ShippingDetails {
@@ -57,6 +58,7 @@ export interface OrderItemSnapshot {
 
 export interface OrderRecord {
   orderId: string;
+  userId: string;
   stripeSessionId: string;
   createdAt: string;
   customerName: string;
@@ -67,6 +69,6 @@ export interface OrderRecord {
   shippingInr: number;
   totalInr: number;
   paymentMethod: 'stripe-checkout';
-  paymentStatus: string;
+  paymentStatus: 'paid';
   status: string;
 }

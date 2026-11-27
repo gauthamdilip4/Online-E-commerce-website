@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { CraftSection } from '../components/CraftSection';
 import { Hero } from '../components/Hero';
 import { ProductCatalog } from '../components/ProductCatalog';
-import { formatINR } from '../data/products';
+import { formatINR } from '../data/productImages';
 import {
   OrderRecord,
   Product,
@@ -14,11 +14,14 @@ import {
 export interface CheckoutBannerState {
   status: 'verifying' | 'paid' | 'unpaid' | 'canceled' | 'error';
   message: string;
-  order?: OrderRecord;
+  order?: Omit<OrderRecord, 'createdAt' | 'userId'>;
 }
 
 interface HomePageProps {
   products: Product[];
+  isLoadingProducts: boolean;
+  productsError: string | null;
+  onRetryProducts: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   selectedCategory: 'All' | ProductCategory;
@@ -32,6 +35,9 @@ interface HomePageProps {
 
 export function HomePage({
   products,
+  isLoadingProducts,
+  productsError,
+  onRetryProducts,
   searchQuery,
   onSearchChange,
   selectedCategory,
@@ -108,6 +114,9 @@ export function HomePage({
 
       <ProductCatalog
         products={products}
+        isLoading={isLoadingProducts}
+        error={productsError}
+        onRetry={onRetryProducts}
         searchQuery={searchQuery}
         onSearchChange={onSearchChange}
         selectedCategory={selectedCategory}

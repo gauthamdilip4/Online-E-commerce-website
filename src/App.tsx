@@ -10,11 +10,13 @@ import {
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
-import { PRODUCTS } from './data/products';
 import { useAuth } from './hooks/useAuth';
 import { useCart } from './hooks/useCart';
+import { useOrders } from './hooks/useOrders';
+import { useProducts } from './hooks/useProducts';
 import { CheckoutBannerState, HomePage } from './pages/HomePage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -30,6 +32,7 @@ interface VerifySessionResponse {
   paid: boolean;
   paymentStatus: string;
   sessionId: string;
+  userId: string;
   customerEmail: string;
   customerName: string;
   shippingAddress: ShippingDetails;
@@ -46,8 +49,11 @@ interface VerifySessionResponse {
 }
 
 function StorefrontShell() {
-  const cart = useCart();
   const auth = useAuth();
+  const productsHook = useProducts();
+  const cart = useCart(auth.user, auth.authReady, productsHook.products);
+  const ordersHook = useOrders(auth.user, auth.authReady);
+
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -60,12 +66,24 @@ function StorefrontShell() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [pendingCheckoutAfterAuth, setPendingCheckoutAfterAuth] =
+    useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [checkoutBanner, setCheckoutBanner] =
     useState<CheckoutBannerState | null>(null);
 
   const verifiedSessionRef = useRef<string | null>(null);
 
+  // Resume checkout automatically once the user completes sign-in
+  useEffect(() => {
+    if (auth.user && pendingCheckoutAfterAuth) {
+      setPendingCheckoutAfterAuth(false);
+      setIsAuthOpen(false);
+      setIsCheckoutOpen(true);
+    }
+  }, [auth.user, pendingCheckoutAfterAuth]);
+
+  // Verify Stripe Checkout return session once auth is ready
   useEffect(() => {
     const checkoutState = searchParams.get('checkout');
     const sessionId = searchParams.get('session_id');
@@ -79,72 +97,102 @@ function StorefrontShell() {
       return;
     }
 
-    if (
-      checkoutState === 'success' &&
-      sessionId &&
-      verifiedSessionRef.current !== sessionId
-    ) {
-      verifiedSessionRef.current = sessionId;
-      setCheckoutBanner({
-        status: 'verifying',
-        message: 'Verifying your Stripe payment status...',
-      });
-
-      fetch(`/api/verify-session/${encodeURIComponent(sessionId)}`)
-        .then(async (res) => {
-          const data = (await res.json()) as VerifySessionResponse;
-          if (!res.ok) {
-            throw new Error(data.error || 'Unable to verify payment session.');
-          }
-          return data;
-        })
-        .then((data) => {
-          if (!data.paid) {
-            setCheckoutBanner({
-              status: 'unpaid',
-              message: `Payment status is "${data.paymentStatus}". Your cart was not cleared.`,
-            });
-            return;
-          }
-
-          const order: OrderRecord = {
-            orderId: `SO-${data.sessionId.slice(-6).toUpperCase()}`,
-            stripeSessionId: data.sessionId,
-            createdAt: new Date().toISOString(),
-            customerName: data.customerName,
-            customerEmail: data.customerEmail,
-            shippingAddress: data.shippingAddress,
-            items: data.items,
-            subtotalInr: data.subtotalInr,
-            shippingInr: data.shippingInr,
-            totalInr: data.totalInr,
-            paymentMethod: 'stripe-checkout',
-            paymentStatus: data.paymentStatus,
-            status: 'Confirmed — Preparing Shipment',
-          };
-
-          auth.recordOrder(order);
-          cart.clearCart();
-          setCheckoutBanner({
-            status: 'paid',
-            message: `Payment verified. Thank you, ${data.customerName}!`,
-            order,
-          });
-        })
-        .catch((err) => {
-          setCheckoutBanner({
-            status: 'error',
-            message:
-              err instanceof Error
-                ? err.message
-                : 'Failed to verify Stripe session.',
-          });
-        })
-        .finally(() => {
-          navigate('/', { replace: true });
-        });
+    if (checkoutState !== 'success' || !sessionId) {
+      return;
     }
-  }, [searchParams, navigate, auth, cart]);
+
+    if (!auth.authReady) {
+      return;
+    }
+
+    if (!auth.user) {
+      setCheckoutBanner({
+        status: 'error',
+        message: 'Please sign in to verify your Stripe checkout session.',
+      });
+      setIsAuthOpen(true);
+      return;
+    }
+
+    if (verifiedSessionRef.current === sessionId) {
+      return;
+    }
+
+    verifiedSessionRef.current = sessionId;
+    const currentUser = auth.user;
+
+    setCheckoutBanner({
+      status: 'verifying',
+      message: 'Verifying your Stripe payment status...',
+    });
+
+    auth
+      .getIdToken()
+      .then(async (idToken) => {
+        if (!idToken) {
+          throw new Error('Authentication session expired. Please sign in again.');
+        }
+
+        const res = await fetch(
+          `/api/verify-session/${encodeURIComponent(sessionId)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+            },
+          }
+        );
+
+        const data = (await res.json()) as VerifySessionResponse;
+        if (!res.ok) {
+          throw new Error(data.error || 'Unable to verify payment session.');
+        }
+        return data;
+      })
+      .then(async (data) => {
+        if (!data.paid) {
+          setCheckoutBanner({
+            status: 'unpaid',
+            message: `Payment status is "${data.paymentStatus}". Your cart was not cleared.`,
+          });
+          return;
+        }
+
+        const orderPayload: Omit<OrderRecord, 'createdAt' | 'userId'> = {
+          orderId: `SO-${data.sessionId.slice(-6).toUpperCase()}`,
+          stripeSessionId: data.sessionId,
+          customerName: data.customerName,
+          customerEmail: data.customerEmail,
+          shippingAddress: data.shippingAddress,
+          items: data.items,
+          subtotalInr: data.subtotalInr,
+          shippingInr: data.shippingInr,
+          totalInr: data.totalInr,
+          paymentMethod: 'stripe-checkout',
+          paymentStatus: 'paid',
+          status: 'Confirmed — Preparing Shipment',
+        };
+
+        await ordersHook.saveVerifiedOrder(currentUser.uid, orderPayload);
+        await cart.clearCart();
+        setCheckoutBanner({
+          status: 'paid',
+          message: `Payment verified. Thank you, ${data.customerName}!`,
+          order: orderPayload,
+        });
+      })
+      .catch((err) => {
+        setCheckoutBanner({
+          status: 'error',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Failed to verify Stripe session.',
+        });
+      })
+      .finally(() => {
+        navigate('/', { replace: true });
+      });
+  }, [searchParams, auth, ordersHook, cart, navigate]);
 
   const showToast = (message: string) => {
     setToastMessage(message);
@@ -154,23 +202,32 @@ function StorefrontShell() {
   };
 
   const handleQuickAdd = (product: Product) => {
-    cart.addItem(product.id, 1);
+    void cart.addItem(product.id, 1);
     showToast(`Added ${product.title} to bag`);
   };
 
   const handleAddFromDetail = (product: Product, quantity: number) => {
-    cart.addItem(product.id, quantity);
+    void cart.addItem(product.id, quantity);
     showToast(`Added ${quantity} × ${product.title} to bag`);
   };
 
-  const handleBuyNow = (product: Product, quantity: number) => {
-    cart.addItem(product.id, quantity);
+  const requireAuthThenCheckout = () => {
+    if (!auth.user) {
+      setPendingCheckoutAfterAuth(true);
+      setIsAuthOpen(true);
+      return;
+    }
     setIsCheckoutOpen(true);
+  };
+
+  const handleBuyNow = (product: Product, quantity: number) => {
+    void cart.addItem(product.id, quantity);
+    requireAuthThenCheckout();
   };
 
   const handleProceedToCheckout = () => {
     setIsCartOpen(false);
-    setIsCheckoutOpen(true);
+    requireAuthThenCheckout();
   };
 
   return (
@@ -178,7 +235,10 @@ function StorefrontShell() {
       <Navbar
         user={auth.user}
         cartCount={cart.itemCount}
-        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenAuth={() => {
+          setPendingCheckoutAfterAuth(false);
+          setIsAuthOpen(true);
+        }}
         onOpenCart={() => setIsCartOpen(true)}
       />
 
@@ -188,7 +248,10 @@ function StorefrontShell() {
             path="/"
             element={
               <HomePage
-                products={PRODUCTS}
+                products={productsHook.products}
+                isLoadingProducts={productsHook.isLoading}
+                productsError={productsHook.error}
+                onRetryProducts={productsHook.retry}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
                 selectedCategory={selectedCategory}
@@ -205,25 +268,45 @@ function StorefrontShell() {
             path="/product/:id"
             element={
               <ProductDetailPage
-                products={PRODUCTS}
+                products={productsHook.products}
+                isLoadingProducts={productsHook.isLoading}
+                fetchProductById={productsHook.fetchProductById}
                 onAddToCart={handleAddFromDetail}
                 onBuyNow={handleBuyNow}
               />
             }
           />
-          <Route path="/orders" element={<OrdersPage orders={auth.orders} />} />
+          <Route
+            path="/orders"
+            element={
+              <OrdersPage
+                user={auth.user}
+                authReady={auth.authReady}
+                orders={ordersHook.orders}
+                isLoading={ordersHook.isLoading}
+                onOpenAuth={() => {
+                  setPendingCheckoutAfterAuth(false);
+                  setIsAuthOpen(true);
+                }}
+              />
+            }
+          />
         </Routes>
       </main>
 
       <Footer
         onFilterCategory={setSelectedCategory}
-        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenAuth={() => {
+          setPendingCheckoutAfterAuth(false);
+          setIsAuthOpen(true);
+        }}
         onOpenCart={() => setIsCartOpen(true)}
       />
 
       <CartDrawer
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
+        isAuthenticated={auth.isAuthenticated}
         items={cart.items}
         itemCount={cart.itemCount}
         subtotalInr={cart.subtotalInr}
@@ -236,10 +319,19 @@ function StorefrontShell() {
 
       <AuthModal
         isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
+        onClose={() => {
+          setIsAuthOpen(false);
+          setPendingCheckoutAfterAuth(false);
+        }}
         user={auth.user}
-        orders={auth.orders}
-        onSignIn={auth.signIn}
+        isSubmitting={auth.isSubmitting}
+        authError={auth.authError}
+        pendingCheckoutNotice={pendingCheckoutAfterAuth}
+        orderCount={ordersHook.orders.length}
+        onClearError={auth.clearAuthError}
+        onSignInEmail={auth.signInWithEmail}
+        onSignUpEmail={auth.signUpWithEmail}
+        onSignInGoogle={auth.signInWithGoogle}
         onSignOut={auth.signOut}
       />
 
@@ -247,6 +339,7 @@ function StorefrontShell() {
         isOpen={isCheckoutOpen}
         onClose={() => setIsCheckoutOpen(false)}
         user={auth.user}
+        getIdToken={auth.getIdToken}
         items={cart.items}
         subtotalInr={cart.subtotalInr}
         shippingInr={cart.shippingInr}
@@ -282,8 +375,10 @@ function StorefrontShell() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <StorefrontShell />
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <StorefrontShell />
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

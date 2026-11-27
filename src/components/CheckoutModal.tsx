@@ -1,13 +1,14 @@
 import { ArrowRight, Lock, ShieldCheck, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
-import { formatINR } from '../data/products';
+import { formatINR } from '../data/productImages';
 import { HydratedCartItem } from '../hooks/useCart';
-import { ShippingDetails, UserSession } from '../types/ecommerce';
+import { AuthUser, ShippingDetails } from '../types/ecommerce';
 
 interface CheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
-  user: UserSession | null;
+  user: AuthUser | null;
+  getIdToken: () => Promise<string | null>;
   items: HydratedCartItem[];
   subtotalInr: number;
   shippingInr: number;
@@ -18,6 +19,7 @@ export function CheckoutModal({
   isOpen,
   onClose,
   user,
+  getIdToken,
   items,
   subtotalInr,
   shippingInr,
@@ -43,7 +45,7 @@ export function CheckoutModal({
     setShipping((prev) => ({
       ...prev,
       fullName: prev.fullName || user?.name || '',
-      email: prev.email || user?.email || '',
+      email: user?.email || prev.email || '',
     }));
   }, [isOpen, user]);
 
@@ -56,13 +58,10 @@ export function CheckoutModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isRedirecting, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !user) return null;
 
   const validateShipping = (): string | null => {
     if (!shipping.fullName.trim()) return 'Please enter recipient full name.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shipping.email.trim())) {
-      return 'Please enter a valid email address for your receipt.';
-    }
     if (!/^\+?[0-9\s-]{8,15}$/.test(shipping.phone.trim())) {
       return 'Please enter a valid phone number.';
     }
@@ -96,17 +95,30 @@ export function CheckoutModal({
     setIsRedirecting(true);
 
     try {
+      const idToken = await getIdToken();
+      if (!idToken) {
+        throw new Error('Please sign in again before checking out.');
+      }
+
       const response = await fetch('/api/create-checkout-session', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
           items: items.map(({ product, quantity }) => ({
             productId: product.id,
             quantity,
           })),
-          shipping,
+          shipping: {
+            fullName: shipping.fullName,
+            phone: shipping.phone,
+            addressLine: shipping.addressLine,
+            city: shipping.city,
+            state: shipping.state,
+            postalCode: shipping.postalCode,
+          },
         }),
       });
 
@@ -204,17 +216,14 @@ export function CheckoutModal({
                     htmlFor="ship-email"
                     className="block text-xs font-medium text-stone-600 mb-1"
                   >
-                    Email
+                    Verified Account Email
                   </label>
                   <input
                     id="ship-email"
                     type="email"
-                    value={shipping.email}
-                    onChange={(e) =>
-                      setShipping((s) => ({ ...s, email: e.target.value }))
-                    }
-                    placeholder="aarav@example.in"
-                    className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#254E4B]"
+                    readOnly
+                    value={user.email}
+                    className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg bg-stone-50 text-stone-600 cursor-not-allowed"
                   />
                 </div>
               </div>
@@ -398,9 +407,8 @@ export function CheckoutModal({
                 aria-hidden="true"
               />
               <span>
-                Totals are verified on our server in INR before redirecting you to
-                Stripe Hosted Checkout. Orders are confirmed only after Stripe
-                verifies payment.
+                Your Firebase ID token and Firestore catalog prices are verified
+                server-side before redirecting to Stripe Hosted Checkout.
               </span>
             </div>
           </div>

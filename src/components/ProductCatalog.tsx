@@ -1,11 +1,14 @@
-import { Search, X } from 'lucide-react';
+import { AlertCircle, RefreshCw, Search, X } from 'lucide-react';
 import { useMemo } from 'react';
-import { PRODUCT_CATEGORIES } from '../data/products';
+import { PRODUCT_CATEGORIES } from '../data/productImages';
 import { Product, ProductCategory, SortOption } from '../types/ecommerce';
 import { ProductCard } from './ProductCard';
 
 interface ProductCatalogProps {
   products: Product[];
+  isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   selectedCategory: 'All' | ProductCategory;
@@ -17,6 +20,9 @@ interface ProductCatalogProps {
 
 export function ProductCatalog({
   products,
+  isLoading,
+  error,
+  onRetry,
   searchQuery,
   onSearchChange,
   selectedCategory,
@@ -72,14 +78,15 @@ export function ProductCatalog({
           </p>
         </div>
 
-        <p className="text-xs font-mono tabular-nums text-stone-500">
-          Showing {filteredProducts.length} of {products.length} objects
-        </p>
+        {!isLoading && !error && (
+          <p className="text-xs font-mono tabular-nums text-stone-500">
+            Showing {filteredProducts.length} of {products.length} objects
+          </p>
+        )}
       </div>
 
       {/* Filter & Search Toolbar */}
       <div className="py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        {/* Category Filter Tabs */}
         <div
           role="tablist"
           aria-label="Filter products by category"
@@ -106,7 +113,6 @@ export function ProductCatalog({
           })}
         </div>
 
-        {/* Search Input + Sort Control */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <div className="relative flex-1 sm:w-64">
             <Search
@@ -146,8 +152,54 @@ export function ProductCatalog({
         </div>
       </div>
 
-      {/* Product Grid or Empty State */}
-      {filteredProducts.length > 0 ? (
+      {/* Loading Skeleton, Error State, Grid, or Empty Filter State */}
+      {isLoading ? (
+        <div
+          aria-busy="true"
+          aria-label="Loading products"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
+        >
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div
+              key={index}
+              className="bg-white border border-stone-200/80 rounded-xl overflow-hidden animate-pulse"
+            >
+              <div className="aspect-[4/3] w-full bg-stone-200/70" />
+              <div className="p-5 space-y-3">
+                <div className="h-3 w-1/2 bg-stone-200/80 rounded" />
+                <div className="h-5 w-3/4 bg-stone-200/90 rounded" />
+                <div className="h-4 w-full bg-stone-100 rounded" />
+                <div className="pt-3 border-t border-stone-100 flex items-center justify-between">
+                  <div className="h-4 w-16 bg-stone-200/80 rounded" />
+                  <div className="h-8 w-24 bg-stone-200/80 rounded-lg" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div
+          role="alert"
+          className="py-14 px-6 text-center bg-white border border-stone-200/80 rounded-xl max-w-2xl mx-auto"
+        >
+          <AlertCircle
+            className="w-8 h-8 text-amber-700 mx-auto mb-3 stroke-[1.5]"
+            aria-hidden="true"
+          />
+          <p className="font-display text-lg font-medium text-[#111113]">
+            Unable to load catalog from Firestore
+          </p>
+          <p className="mt-1.5 text-sm text-stone-600">{error}</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#111113] hover:bg-[#254E4B] rounded-lg transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            <span>Retry</span>
+          </button>
+        </div>
+      ) : filteredProducts.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
           {filteredProducts.map((product) => (
             <ProductCard

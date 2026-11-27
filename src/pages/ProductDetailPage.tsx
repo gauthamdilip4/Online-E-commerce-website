@@ -2,24 +2,32 @@ import { ArrowLeft, Check, Minus, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ResilientImage } from '../components/ResilientImage';
-import { formatINR } from '../data/products';
+import { formatINR } from '../data/productImages';
 import { Product } from '../types/ecommerce';
 
 interface ProductDetailPageProps {
   products: Product[];
+  isLoadingProducts: boolean;
+  fetchProductById: (id: string) => Promise<Product | null>;
   onAddToCart: (product: Product, quantity: number) => void;
   onBuyNow: (product: Product, quantity: number) => void;
 }
 
 export function ProductDetailPage({
   products,
+  isLoadingProducts,
+  fetchProductById,
   onAddToCart,
   onBuyNow,
 }: ProductDetailPageProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const product = products.find((item) => item.id === id);
 
+  const cachedProduct = products.find((item) => item.id === id) ?? null;
+  const [product, setProduct] = useState<Product | null>(cachedProduct);
+  const [isFetchingDoc, setIsFetchingDoc] = useState<boolean>(
+    !cachedProduct && Boolean(id)
+  );
   const [quantity, setQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
 
@@ -29,14 +37,75 @@ export function ProductDetailPage({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [id]);
 
+  useEffect(() => {
+    if (!id) {
+      setProduct(null);
+      setIsFetchingDoc(false);
+      return;
+    }
+
+    const fromCache = products.find((item) => item.id === id) ?? null;
+    if (fromCache) {
+      setProduct(fromCache);
+      setIsFetchingDoc(false);
+      return;
+    }
+
+    if (isLoadingProducts) {
+      setIsFetchingDoc(true);
+      return;
+    }
+
+    let isActive = true;
+    setIsFetchingDoc(true);
+    fetchProductById(id)
+      .then((found) => {
+        if (isActive) {
+          setProduct(found);
+        }
+      })
+      .catch(() => {
+        if (isActive) {
+          setProduct(null);
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setIsFetchingDoc(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [id, products, isLoadingProducts, fetchProductById]);
+
+  if (isFetchingDoc) {
+    return (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 animate-pulse">
+        <div className="h-5 w-36 bg-stone-200 rounded mb-8" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
+          <div className="lg:col-span-7 aspect-[4/3] bg-stone-200 rounded-2xl" />
+          <div className="lg:col-span-5 bg-white border border-stone-200 rounded-2xl p-8 space-y-5">
+            <div className="h-4 w-44 bg-stone-200 rounded" />
+            <div className="h-8 w-3/4 bg-stone-200 rounded" />
+            <div className="h-6 w-28 bg-stone-200 rounded" />
+            <div className="h-24 w-full bg-stone-100 rounded" />
+            <div className="h-12 w-full bg-stone-200 rounded-lg" />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (!product) {
     return (
       <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
         <h1 className="font-display text-2xl sm:text-3xl font-medium text-[#111113]">
-          Object not found
+          Product not found
         </h1>
         <p className="mt-2 text-sm text-stone-600">
-          The product you requested may have been archived or moved.
+          The product you requested does not exist or may have been archived.
         </p>
         <Link
           to="/"
@@ -69,7 +138,6 @@ export function ProductDetailPage({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* Left Sticky Gallery */}
         <div className="lg:col-span-7 bg-stone-100 border border-stone-200/80 rounded-2xl overflow-hidden">
           <div className="aspect-[4/3] w-full overflow-hidden">
             <ResilientImage
@@ -81,7 +149,6 @@ export function ProductDetailPage({
           </div>
         </div>
 
-        {/* Right Contiguous Purchase Module */}
         <div className="lg:col-span-5 bg-white border border-stone-200/80 rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">

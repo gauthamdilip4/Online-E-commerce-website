@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatINR } from '../data/products';
+import { formatINR } from '../data/productImages';
 import { Product } from '../types/ecommerce';
 import { ResilientImage } from './ResilientImage';
 

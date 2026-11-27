@@ -1,10 +1,6 @@
-import { CartItem, OrderRecord, UserSession } from '../types/ecommerce';
+import { CartItem } from '../types/ecommerce';
 
-const STORAGE_KEYS = {
-  CART: 'sutra_objects_cart_v1',
-  AUTH: 'sutra_objects_auth_v1',
-  ORDERS: 'sutra_objects_orders_v1',
-} as const;
+const GUEST_CART_KEY = 'sutra_objects_guest_cart_v1';
 
 function safeReadJson<T>(key: string, fallback: T): T {
   try {
@@ -28,7 +24,7 @@ function safeWriteJson<T>(key: string, value: T): void {
     }
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore storage quota or private-mode restrictions gracefully
+    // Ignore storage restrictions gracefully
   }
 }
 
@@ -44,8 +40,8 @@ function safeRemove(key: string): void {
 }
 
 export const storageService = {
-  loadCart(): CartItem[] {
-    const items = safeReadJson<unknown>(STORAGE_KEYS.CART, []);
+  loadGuestCart(): CartItem[] {
+    const items = safeReadJson<unknown>(GUEST_CART_KEY, []);
     if (!Array.isArray(items)) {
       return [];
     }
@@ -60,47 +56,11 @@ export const storageService = {
     );
   },
 
-  saveCart(items: CartItem[]): void {
-    safeWriteJson(STORAGE_KEYS.CART, items);
+  saveGuestCart(items: CartItem[]): void {
+    safeWriteJson(GUEST_CART_KEY, items);
   },
 
-  clearCart(): void {
-    safeRemove(STORAGE_KEYS.CART);
-  },
-
-  loadUserSession(): UserSession | null {
-    const session = safeReadJson<unknown>(STORAGE_KEYS.AUTH, null);
-    if (
-      typeof session === 'object' &&
-      session !== null &&
-      typeof (session as UserSession).name === 'string' &&
-      typeof (session as UserSession).email === 'string'
-    ) {
-      return session as UserSession;
-    }
-    return null;
-  },
-
-  saveUserSession(session: UserSession): void {
-    safeWriteJson(STORAGE_KEYS.AUTH, session);
-  },
-
-  clearUserSession(): void {
-    safeRemove(STORAGE_KEYS.AUTH);
-  },
-
-  loadOrders(): OrderRecord[] {
-    const orders = safeReadJson<unknown>(STORAGE_KEYS.ORDERS, []);
-    return Array.isArray(orders) ? (orders as OrderRecord[]) : [];
-  },
-
-  appendOrder(order: OrderRecord): OrderRecord[] {
-    const existing = storageService.loadOrders();
-    if (existing.some((entry) => entry.stripeSessionId === order.stripeSessionId)) {
-      return existing;
-    }
-    const updated = [order, ...existing].slice(0, 30);
-    safeWriteJson(STORAGE_KEYS.ORDERS, updated);
-    return updated;
+  clearGuestCart(): void {
+    safeRemove(GUEST_CART_KEY);
   },
 };
