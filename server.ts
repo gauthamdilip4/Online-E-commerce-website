@@ -1,14 +1,12 @@
 import 'dotenv/config';
 import express from 'express';
 import {
-  applicationDefault,
   getApp,
   getApps,
   initializeApp,
   type App as FirebaseAdminApp,
 } from 'firebase-admin/app';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import fs from 'fs';
 import path from 'path';
 import Stripe from 'stripe';
@@ -25,19 +23,27 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
+function loadAppletConfigProjectId(): string {
+  try {
+    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (!fs.existsSync(configPath)) return '';
+    const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as {
+      projectId?: unknown;
+    };
+    const pid =
+      typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
+    if (!pid || pid.startsWith('remixed-')) return '';
+    return pid;
+  } catch {
+    return '';
+  }
+}
+
 function getFirebaseProjectId(): string {
   return (
     process.env.FIREBASE_PROJECT_ID?.trim() ||
     process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
-    ''
-  );
-}
-
-function getFirebaseDatabaseId(): string {
-  return (
-    process.env.FIREBASE_DATABASE_ID?.trim() ||
-    process.env.VITE_FIREBASE_DATABASE_ID?.trim() ||
-    ''
+    loadAppletConfigProjectId()
   );
 }
 
@@ -49,47 +55,8 @@ function getFirebaseAdminApp(): FirebaseAdminApp | null {
   if (getApps().length > 0) {
     return getApp();
   }
-  return initializeApp({
-    credential: applicationDefault(),
-    projectId,
-  });
-}
-
-function getAdminFirestore(): Firestore | null {
-  const app = getFirebaseAdminApp();
-  if (!app) {
-    return null;
-  }
-  const databaseId = getFirebaseDatabaseId();
-  if (databaseId && databaseId !== '(default)') {
-    return getFirestore(app, databaseId);
-  }
-  return getFirestore(app);
-}
-
-async function ensureProductsSeeded(): Promise<{
-  seeded: boolean;
-  count: number;
-}> {
-  const adminDb = getAdminFirestore();
-  if (!adminDb) {
-    throw new Error(
-      'Firebase Admin is not configured. Set FIREBASE_PROJECT_ID (or VITE_FIREBASE_PROJECT_ID).'
-    );
-  }
-
-  const existingSnap = await adminDb.collection('products').limit(1).get();
-  if (!existingSnap.empty) {
-    return { seeded: false, count: existingSnap.size };
-  }
-
-  const batch = adminDb.batch();
-  for (const item of SEED_CATALOG_ITEMS) {
-    const docRef = adminDb.collection('products').doc(item.id);
-    batch.set(docRef, item);
-  }
-  await batch.commit();
-  return { seeded: true, count: SEED_CATALOG_ITEMS.length };
+  // Initialize with projectId only; verifyIdToken() requires no IAM permissions
+  return initializeApp({ projectId });
 }
 
 async function verifyRequestUser(
@@ -98,7 +65,7 @@ async function verifyRequestUser(
   const adminApp = getFirebaseAdminApp();
   if (!adminApp) {
     throw new Error(
-      'Firebase Admin is not configured. Set FIREBASE_PROJECT_ID (or VITE_FIREBASE_PROJECT_ID).'
+      'Firebase project ID is not configured for ID token verification.'
     );
   }
 
@@ -201,30 +168,7 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '100kb' }));
 
-  // Attempt background initial seed if Firebase Admin is configured
-  if (getFirebaseProjectId()) {
-    ensureProductsSeeded().catch((err) => {
-      console.warn(
-        'Initial Firestore product seed skipped or pending IAM setup:',
-        err instanceof Error ? err.message : String(err)
-      );
-    });
-  }
-
-  app.post('/api/products/seed', async (_req, res) => {
-    try {
-      const result = await ensureProductsSeeded();
-      res.json(result);
-    } catch (error) {
-      console.error('Product seed error:', error);
-      res.status(503).json({
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Unable to seed Firestore products collection.',
-      });
-    }
-  });
+  const catalogById = new Map(SEED_CATALOG_ITEMS.map((item) => [item.id, item]));
 
   app.post('/api/create-checkout-session', async (req, res) => {
     let decodedUser: DecodedIdToken | null = null;
@@ -264,15 +208,6 @@ async function startServer() {
       return;
     }
 
-    const adminDb = getAdminFirestore();
-    if (!adminDb) {
-      res.status(503).json({
-        error:
-          'Firestore Admin is not configured on the server. Set FIREBASE_PROJECT_ID and grant IAM access.',
-      });
-      return;
-    }
-
     const body = req.body as {
       items?: Array<{ productId?: unknown; quantity?: unknown }>;
       shipping?: unknown;
@@ -306,97 +241,42 @@ async function startServer() {
 
     let subtotalInr = 0;
 
-    try {
-      for (const rawItem of body.items) {
-        const productId =
-          typeof rawItem?.productId === 'string' ? rawItem.productId.trim() : '';
-        const quantity =
-          typeof rawItem?.quantity === 'number' &&
-          Number.isInteger(rawItem.quantity)
-            ? rawItem.quantity
-            : 0;
+    for (const rawItem of body.items) {
+      const productId =
+        typeof rawItem?.productId === 'string' ? rawItem.productId.trim() : '';
+      const quantity =
+        typeof rawItem?.quantity === 'number' &&
+        Number.isInteger(rawItem.quantity)
+          ? rawItem.quantity
+          : 0;
 
-        if (
-          !productId ||
-          !/^[a-zA-Z0-9_-]{1,128}$/.test(productId) ||
-          quantity < 1 ||
-          quantity > 25
-        ) {
-          res.status(400).json({
-            error: 'Invalid product or quantity in checkout payload.',
-          });
-          return;
-        }
-
-        const productSnap = await adminDb
-          .collection('products')
-          .doc(productId)
-          .get();
-
-        if (!productSnap.exists) {
-          res.status(400).json({
-            error: `Product "${productId}" was not found in Firestore catalog.`,
-          });
-          return;
-        }
-
-        const productData = productSnap.data() as {
-          title?: unknown;
-          category?: unknown;
-          origin?: unknown;
-          priceInr?: unknown;
-        };
-
-        const title =
-          typeof productData.title === 'string' ? productData.title : productId;
-        const category =
-          typeof productData.category === 'string' ? productData.category : '';
-        const origin =
-          typeof productData.origin === 'string' ? productData.origin : '';
-        const priceInr =
-          typeof productData.priceInr === 'number' &&
-          Number.isFinite(productData.priceInr) &&
-          productData.priceInr > 0
-            ? Math.round(productData.priceInr)
-            : 0;
-
-        if (priceInr <= 0) {
-          res.status(500).json({
-            error: `Product "${productId}" has an invalid price in Firestore.`,
-          });
-          return;
-        }
-
-        subtotalInr += priceInr * quantity;
-        verifiedOrderItems.push({
-          productId,
-          title,
-          priceInr,
-          quantity,
+      const product = catalogById.get(productId);
+      if (!product || quantity < 1 || quantity > 25) {
+        res.status(400).json({
+          error: 'Invalid product or quantity in checkout payload.',
         });
-
-        lineItems.push({
-          price_data: {
-            currency: 'inr',
-            product_data: {
-              name: title,
-              description:
-                category && origin ? `${category} · ${origin}` : undefined,
-            },
-            unit_amount: priceInr * 100,
-          },
-          quantity,
-        });
+        return;
       }
-    } catch (error) {
-      console.error('Firestore product price lookup error:', error);
-      res.status(502).json({
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Unable to verify product prices from Firestore.',
+
+      subtotalInr += product.priceInr * quantity;
+      verifiedOrderItems.push({
+        productId: product.id,
+        title: product.title,
+        priceInr: product.priceInr,
+        quantity,
       });
-      return;
+
+      lineItems.push({
+        price_data: {
+          currency: 'inr',
+          product_data: {
+            name: product.title,
+            description: `${product.category} · ${product.origin}`,
+          },
+          unit_amount: product.priceInr * 100,
+        },
+        quantity,
+      });
     }
 
     const shippingInr = calculateShippingInr(subtotalInr);

@@ -1,6 +1,14 @@
-import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+} from 'firebase/firestore';
 import { useCallback, useEffect, useState } from 'react';
 import { resolveProductImage } from '../data/productImages';
+import { SEED_CATALOG_ITEMS } from '../data/seedCatalog';
 import {
   db,
   handleFirestoreError,
@@ -23,13 +31,12 @@ export function useProducts() {
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isCollectionEmpty, setIsCollectionEmpty] = useState<boolean>(false);
 
   const fetchProducts = useCallback(async () => {
     if (!isFirebaseConfigured || !db) {
       setIsLoading(false);
-      setError(
-        'Firebase is not configured yet. Add your VITE_FIREBASE_* environment variables to load products from Firestore.'
-      );
+      setError('Firebase is not configured yet.');
       return;
     }
 
@@ -39,6 +46,7 @@ export function useProducts() {
     try {
       const productsRef = collection(db, 'products');
       const productsQuery = query(productsRef, orderBy('featuredRank', 'asc'));
+
       let snapshot;
       try {
         snapshot = await getDocs(productsQuery);
@@ -47,23 +55,15 @@ export function useProducts() {
       }
 
       if (snapshot.empty) {
-        const seedRes = await fetch('/api/products/seed', { method: 'POST' });
-        if (!seedRes.ok) {
-          const payload = (await seedRes.json().catch(() => ({}))) as {
-            error?: string;
-          };
-          throw new Error(
-            payload.error || 'Products collection is empty and could not be seeded.'
-          );
-        }
-
-        try {
-          snapshot = await getDocs(productsQuery);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.LIST, 'products');
-        }
+        setIsCollectionEmpty(true);
+        const fallbackProducts = SEED_CATALOG_ITEMS.map((item) =>
+          hydrateProduct(item.id, item)
+        );
+        setProducts(fallbackProducts);
+        return;
       }
 
+      setIsCollectionEmpty(false);
       const loaded = snapshot.docs.map((docSnap) =>
         hydrateProduct(docSnap.id, docSnap.data() as CatalogItem)
       );
@@ -97,21 +97,27 @@ export function useProducts() {
       const path = `products/${id}`;
       try {
         const snap = await getDoc(doc(db, 'products', id));
-        if (!snap.exists()) {
-          return null;
+        if (snap.exists()) {
+          return hydrateProduct(snap.id, snap.data() as CatalogItem);
         }
-        return hydrateProduct(snap.id, snap.data() as CatalogItem);
+
+        if (isCollectionEmpty) {
+          const seedItem = SEED_CATALOG_ITEMS.find((item) => item.id === id);
+          return seedItem ? hydrateProduct(seedItem.id, seedItem) : null;
+        }
+        return null;
       } catch (err) {
         handleFirestoreError(err, OperationType.GET, path);
       }
     },
-    [products]
+    [products, isCollectionEmpty]
   );
 
   return {
     products,
     isLoading,
     error,
+    isCollectionEmpty,
     retry: fetchProducts,
     fetchProductById,
   };

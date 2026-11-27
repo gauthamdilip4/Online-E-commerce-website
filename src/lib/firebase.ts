@@ -6,19 +6,55 @@ import {
   getDocFromServer,
   getFirestore,
 } from 'firebase/firestore';
+import firebaseAppletConfig from '../../firebase-applet-config.json';
+
+function cleanConfigValue(
+  envValue: string | undefined,
+  fallbackValue: string | undefined,
+  placeholderPrefix = 'remixed-'
+): string {
+  const envTrimmed = envValue?.trim() || '';
+  if (envTrimmed && !envTrimmed.startsWith(placeholderPrefix)) {
+    return envTrimmed;
+  }
+  const fallbackTrimmed = fallbackValue?.trim() || '';
+  if (fallbackTrimmed && !fallbackTrimmed.startsWith(placeholderPrefix)) {
+    return fallbackTrimmed;
+  }
+  return '';
+}
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || '',
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID?.trim() || '',
+  apiKey: cleanConfigValue(
+    import.meta.env.VITE_FIREBASE_API_KEY,
+    firebaseAppletConfig.apiKey
+  ),
+  authDomain: cleanConfigValue(
+    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+    firebaseAppletConfig.authDomain
+  ),
+  projectId: cleanConfigValue(
+    import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    firebaseAppletConfig.projectId
+  ),
+  storageBucket: cleanConfigValue(
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+    firebaseAppletConfig.storageBucket
+  ),
+  messagingSenderId: cleanConfigValue(
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    firebaseAppletConfig.messagingSenderId
+  ),
+  appId: cleanConfigValue(
+    import.meta.env.VITE_FIREBASE_APP_ID,
+    firebaseAppletConfig.appId
+  ),
 };
 
-const configuredDatabaseId =
-  import.meta.env.VITE_FIREBASE_DATABASE_ID?.trim() || '';
+const configuredDatabaseId = cleanConfigValue(
+  import.meta.env.VITE_FIREBASE_DATABASE_ID,
+  firebaseAppletConfig.firestoreDatabaseId
+);
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&
@@ -110,7 +146,7 @@ async function testFirestoreConnection() {
       error.message.includes('the client is offline')
     ) {
       console.error(
-        'Firestore client appears offline. Verify your VITE_FIREBASE_* configuration.'
+        'Firestore client appears offline. Verify your Firebase configuration.'
       );
     }
   }
