@@ -1,0 +1,6 @@
+{
+  "name": "Sutra Objects",
+  "description": "Curated Indian design objects, lighting, ceramics, and tactile workspace essentials.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
