@@ -1,4 +1,4 @@
-import type { CatalogItem } from '../types/ecommerce.ts';
+import type { CatalogItem } from '../types/ecommerce.js';
 
 export const FREE_SHIPPING_THRESHOLD_INR = 2999;
 export const STANDARD_SHIPPING_INR = 149;
