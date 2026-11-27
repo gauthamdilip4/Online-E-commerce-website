@@ -1,9 +1,11 @@
 import { Check } from 'lucide-react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
@@ -13,6 +15,7 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
+import { PageTransition } from './components/ui/PageTransition';
 import { useAuth } from './hooks/useAuth';
 import { useCart } from './hooks/useCart';
 import { useOrders } from './hooks/useOrders';
@@ -54,6 +57,7 @@ function StorefrontShell() {
   const cart = useCart(auth.user, auth.authReady, productsHook.products);
   const ordersHook = useOrders(auth.user, auth.authReady);
 
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -203,12 +207,12 @@ function StorefrontShell() {
 
   const handleQuickAdd = (product: Product) => {
     void cart.addItem(product.id, 1);
-    showToast(`Added ${product.title} to bag`);
+    showToast(`Added to cart · ${product.title}`);
   };
 
   const handleAddFromDetail = (product: Product, quantity: number) => {
     void cart.addItem(product.id, quantity);
-    showToast(`Added ${quantity} × ${product.title} to bag`);
+    showToast(`Added to cart · ${quantity} × ${product.title}`);
   };
 
   const requireAuthThenCheckout = () => {
@@ -231,7 +235,7 @@ function StorefrontShell() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFAFA] text-[#111113]">
+    <div className="min-h-screen flex flex-col bg-[#F7F6FC] text-[#141229]">
       <Navbar
         user={auth.user}
         cartCount={cart.itemCount}
@@ -243,55 +247,63 @@ function StorefrontShell() {
       />
 
       <main className="flex-1">
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <HomePage
-                products={productsHook.products}
-                isLoadingProducts={productsHook.isLoading}
-                productsError={productsHook.error}
-                onRetryProducts={productsHook.retry}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                selectedCategory={selectedCategory}
-                onCategoryChange={setSelectedCategory}
-                sortBy={sortBy}
-                onSortChange={setSortBy}
-                onQuickAdd={handleQuickAdd}
-                checkoutBanner={checkoutBanner}
-                onDismissBanner={() => setCheckoutBanner(null)}
-              />
-            }
-          />
-          <Route
-            path="/product/:id"
-            element={
-              <ProductDetailPage
-                products={productsHook.products}
-                isLoadingProducts={productsHook.isLoading}
-                fetchProductById={productsHook.fetchProductById}
-                onAddToCart={handleAddFromDetail}
-                onBuyNow={handleBuyNow}
-              />
-            }
-          />
-          <Route
-            path="/orders"
-            element={
-              <OrdersPage
-                user={auth.user}
-                authReady={auth.authReady}
-                orders={ordersHook.orders}
-                isLoading={ordersHook.isLoading}
-                onOpenAuth={() => {
-                  setPendingCheckoutAfterAuth(false);
-                  setIsAuthOpen(true);
-                }}
-              />
-            }
-          />
-        </Routes>
+        <AnimatePresence mode="wait">
+          <Routes location={location} key={location.pathname}>
+            <Route
+              path="/"
+              element={
+                <PageTransition>
+                  <HomePage
+                    products={productsHook.products}
+                    isLoadingProducts={productsHook.isLoading}
+                    productsError={productsHook.error}
+                    onRetryProducts={productsHook.retry}
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    selectedCategory={selectedCategory}
+                    onCategoryChange={setSelectedCategory}
+                    sortBy={sortBy}
+                    onSortChange={setSortBy}
+                    onQuickAdd={handleQuickAdd}
+                    checkoutBanner={checkoutBanner}
+                    onDismissBanner={() => setCheckoutBanner(null)}
+                  />
+                </PageTransition>
+              }
+            />
+            <Route
+              path="/product/:id"
+              element={
+                <PageTransition>
+                  <ProductDetailPage
+                    products={productsHook.products}
+                    isLoadingProducts={productsHook.isLoading}
+                    fetchProductById={productsHook.fetchProductById}
+                    onAddToCart={handleAddFromDetail}
+                    onBuyNow={handleBuyNow}
+                  />
+                </PageTransition>
+              }
+            />
+            <Route
+              path="/orders"
+              element={
+                <PageTransition>
+                  <OrdersPage
+                    user={auth.user}
+                    authReady={auth.authReady}
+                    orders={ordersHook.orders}
+                    isLoading={ordersHook.isLoading}
+                    onOpenAuth={() => {
+                      setPendingCheckoutAfterAuth(false);
+                      setIsAuthOpen(true);
+                    }}
+                  />
+                </PageTransition>
+              }
+            />
+          </Routes>
+        </AnimatePresence>
       </main>
 
       <Footer
@@ -346,39 +358,47 @@ function StorefrontShell() {
         totalInr={cart.totalInr}
       />
 
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 bg-[#111113] text-white text-xs sm:text-sm font-medium rounded-xl shadow-lg"
-        >
-          <Check
-            className="w-4 h-4 text-emerald-400 shrink-0"
-            aria-hidden="true"
-          />
-          <span>{toastMessage}</span>
-          <button
-            type="button"
-            onClick={() => {
-              setToastMessage(null);
-              setIsCartOpen(true);
-            }}
-            className="ml-2 underline underline-offset-2 text-stone-200 hover:text-white cursor-pointer"
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            key={toastMessage}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 18, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.95 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 bg-gradient-to-r from-[#1E1B4B] via-[#312E81] to-[#4C1D95] text-white text-xs sm:text-sm font-medium rounded-2xl shadow-[0_14px_30px_-8px_rgba(49,46,129,0.55)] border border-indigo-400/25"
           >
-            View Bag
-          </button>
-        </div>
-      )}
+            <span className="w-5 h-5 rounded-full bg-emerald-400/20 text-emerald-300 flex items-center justify-center shrink-0">
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+            </span>
+            <span>{toastMessage}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setToastMessage(null);
+                setIsCartOpen(true);
+              }}
+              className="ml-2 underline underline-offset-2 text-amber-200 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+            >
+              View Bag
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <BrowserRouter>
-        <StorefrontShell />
-      </BrowserRouter>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <BrowserRouter>
+          <StorefrontShell />
+        </BrowserRouter>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }
