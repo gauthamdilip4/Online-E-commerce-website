@@ -1,22 +1,23 @@
 import { Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { formatINR } from '../data/products';
 import { Product } from '../types/ecommerce';
 import { ResilientImage } from './ResilientImage';
 
 interface ProductCardProps {
   product: Product;
-  onSelect: (product: Product) => void;
   onQuickAdd: (product: Product) => void;
 }
 
-export function ProductCard({ product, onSelect, onQuickAdd }: ProductCardProps) {
+export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
+  const productUrl = `/product/${product.id}`;
+
   return (
     <article className="group flex flex-col bg-white border border-stone-200/80 rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
       {/* 4:3 Product Image Lead */}
-      <button
-        type="button"
-        onClick={() => onSelect(product)}
-        className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#254E4B]"
+      <Link
+        to={productUrl}
+        className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#254E4B]"
         aria-label={`View details for ${product.title}`}
       >
         <ResilientImage
@@ -25,7 +26,7 @@ export function ProductCard({ product, onSelect, onQuickAdd }: ProductCardProps)
           fallbackTitle={product.title}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
         />
-      </button>
+      </Link>
 
       {/* Card Body */}
       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
@@ -43,13 +44,12 @@ export function ProductCard({ product, onSelect, onQuickAdd }: ProductCardProps)
           </div>
 
           <h3 className="text-base font-semibold text-[#111113] leading-snug">
-            <button
-              type="button"
-              onClick={() => onSelect(product)}
-              className="text-left hover:text-[#254E4B] transition-colors cursor-pointer focus-visible:outline-none focus-visible:underline"
+            <Link
+              to={productUrl}
+              className="hover:text-[#254E4B] transition-colors focus-visible:outline-none focus-visible:underline"
             >
               {product.title}
-            </button>
+            </Link>
           </h3>
 
           <p className="text-sm text-stone-600 line-clamp-2 leading-relaxed">
@@ -64,13 +64,12 @@ export function ProductCard({ product, onSelect, onQuickAdd }: ProductCardProps)
           </span>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onSelect(product)}
-              className="px-3 py-2 text-xs font-medium text-stone-700 hover:text-[#111113] hover:bg-stone-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            <Link
+              to={productUrl}
+              className="px-3 py-2 text-xs font-medium text-stone-700 hover:text-[#111113] hover:bg-stone-100 rounded-lg transition-colors whitespace-nowrap"
             >
               Details
-            </button>
+            </Link>
             <button
               type="button"
               onClick={() => onQuickAdd(product)}

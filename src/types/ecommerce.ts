@@ -7,7 +7,7 @@ export interface ProductSpec {
   value: string;
 }
 
-export interface Product {
+export interface CatalogItem {
   id: string;
   sku: string;
   title: string;
@@ -17,10 +17,13 @@ export interface Product {
   fullDescription: string;
   origin: string;
   availability: string;
-  image: string;
   imageAlt: string;
   specs: ProductSpec[];
   featuredRank: number;
+}
+
+export interface Product extends CatalogItem {
+  image: string;
 }
 
 export interface CartItem {
@@ -45,8 +48,6 @@ export interface ShippingDetails {
   postalCode: string;
 }
 
-export type PaymentMethod = 'stripe-test-card' | 'stripe-payment-link';
-
 export interface OrderItemSnapshot {
   productId: string;
   title: string;
@@ -56,6 +57,7 @@ export interface OrderItemSnapshot {
 
 export interface OrderRecord {
   orderId: string;
+  stripeSessionId: string;
   createdAt: string;
   customerName: string;
   customerEmail: string;
@@ -64,7 +66,7 @@ export interface OrderRecord {
   subtotalInr: number;
   shippingInr: number;
   totalInr: number;
-  paymentMethod: PaymentMethod;
-  cardLast4?: string;
+  paymentMethod: 'stripe-checkout';
+  paymentStatus: string;
   status: string;
 }

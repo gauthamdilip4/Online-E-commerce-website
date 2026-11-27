@@ -12,7 +12,6 @@ interface ProductCatalogProps {
   onCategoryChange: (category: 'All' | ProductCategory) => void;
   sortBy: SortOption;
   onSortChange: (sort: SortOption) => void;
-  onSelectProduct: (product: Product) => void;
   onQuickAdd: (product: Product) => void;
 }
 
@@ -24,7 +23,6 @@ export function ProductCatalog({
   onCategoryChange,
   sortBy,
   onSortChange,
-  onSelectProduct,
   onQuickAdd,
 }: ProductCatalogProps) {
   const filteredProducts = useMemo(() => {
@@ -155,7 +153,6 @@ export function ProductCatalog({
             <ProductCard
               key={product.id}
               product={product}
-              onSelect={onSelectProduct}
               onQuickAdd={onQuickAdd}
             />
           ))}

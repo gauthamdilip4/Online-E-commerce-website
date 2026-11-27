@@ -4,7 +4,6 @@ const STORAGE_KEYS = {
   CART: 'sutra_objects_cart_v1',
   AUTH: 'sutra_objects_auth_v1',
   ORDERS: 'sutra_objects_orders_v1',
-  STRIPE_LINK: 'sutra_objects_stripe_link_v1',
 } as const;
 
 function safeReadJson<T>(key: string, fallback: T): T {
@@ -97,21 +96,11 @@ export const storageService = {
 
   appendOrder(order: OrderRecord): OrderRecord[] {
     const existing = storageService.loadOrders();
-    const updated = [order, ...existing].slice(0, 20);
+    if (existing.some((entry) => entry.stripeSessionId === order.stripeSessionId)) {
+      return existing;
+    }
+    const updated = [order, ...existing].slice(0, 30);
     safeWriteJson(STORAGE_KEYS.ORDERS, updated);
     return updated;
-  },
-
-  loadCustomStripeLink(): string {
-    const value = safeReadJson<unknown>(STORAGE_KEYS.STRIPE_LINK, '');
-    return typeof value === 'string' ? value : '';
-  },
-
-  saveCustomStripeLink(url: string): void {
-    if (!url.trim()) {
-      safeRemove(STORAGE_KEYS.STRIPE_LINK);
-      return;
-    }
-    safeWriteJson(STORAGE_KEYS.STRIPE_LINK, url.trim());
   },
 };

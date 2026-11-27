@@ -1,3 +1,4 @@
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ProductCategory } from '../types/ecommerce';
 
 interface FooterProps {
@@ -11,8 +12,18 @@ export function Footer({
   onOpenAuth,
   onOpenCart,
 }: FooterProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const handleCategoryClick = (category: 'All' | ProductCategory) => {
     onFilterCategory(category);
+    if (location.pathname !== '/') {
+      navigate('/');
+      window.setTimeout(() => {
+        document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+      return;
+    }
     document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -24,9 +35,12 @@ export function Footer({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-10 border-b border-stone-200/80">
           <div className="sm:col-span-2 space-y-2.5">
-            <p className="font-display text-lg font-semibold text-[#111113]">
+            <Link
+              to="/"
+              className="font-display text-lg font-semibold text-[#111113]"
+            >
               Sutra Objects
-            </p>
+            </Link>
             <p className="text-sm text-stone-600 max-w-sm leading-relaxed">
               Independent Indian homeware and workspace studio. Designed in
               Bengaluru with workshops in Moradabad, Jaipur, and Bhujodi.
@@ -79,12 +93,20 @@ export function Footer({
             <p className="font-medium text-[#111113]">Customer Care</p>
             <ul className="space-y-1.5">
               <li>
+                <Link
+                  to="/orders"
+                  className="hover:text-[#111113] transition-colors"
+                >
+                  Order History
+                </Link>
+              </li>
+              <li>
                 <button
                   type="button"
                   onClick={onOpenAuth}
                   className="hover:text-[#111113] transition-colors cursor-pointer"
                 >
-                  Account &amp; Orders
+                  Account
                 </button>
               </li>
               <li>
@@ -105,7 +127,7 @@ export function Footer({
 
         <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-stone-500">
           <p>© {new Date().getFullYear()} Sutra Objects Studio. All prices in INR (₹).</p>
-          <p>Static-ready storefront · Stripe test &amp; Payment Link enabled</p>
+          <p>Server-verified Stripe Checkout enabled</p>
         </div>
       </div>
     </footer>
